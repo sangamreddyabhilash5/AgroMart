@@ -1,0 +1,425 @@
+import { useState, useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { MapPin, Plus, Package, Upload, X } from "lucide-react";
+import { supabaseUserStore, type Profile } from "@/store/supabaseUserStore";
+import { getCurrentLocation, Location } from "@/utils/locationUtils";
+import { useToast } from "@/hooks/use-toast";
+import FarmerProfileForm from "./FarmerProfileForm";
+
+const FarmerDashboard = ({ user }: { user: Profile }) => {
+  const { toast } = useToast();
+  const [showProfileForm, setShowProfileForm] = useState(false);
+  const [farm, setFarm] = useState<any>(null);
+  const [showAddProduct, setShowAddProduct] = useState(false);
+  const [newProduct, setNewProduct] = useState({
+    type: 'vegetable' as 'vegetable' | 'fruit',
+    category: '',
+    name: '',
+    quantity: 0,
+    price: 0,
+    unit: 'kg',
+    description: '',
+    contactInfo: '',
+    additionalInfo: '',
+    image: null as File | null
+  });
+  const [farmLocation, setFarmLocation] = useState<Location | null>(null);
+
+  // Check if profile is completed
+  useEffect(() => {
+    if (user && !user.profile_completed) {
+      setShowProfileForm(true);
+    }
+  }, [user]);
+
+  const categories = {
+    vegetable: [
+      'Leafy Greens',
+      'Root Vegetables', 
+      'Other Vegetables'
+    ],
+    fruit: [
+      'Fruits',
+      'Berries'
+    ]
+  };
+
+  const productSuggestions = {
+    'Leafy Greens': ['Spinach', 'Kale', 'Lettuce', 'Cabbage', 'Collard Greens', 'Watercress'],
+    'Root Vegetables': ['Carrots', 'Potatoes', 'Sweet Potatoes', 'Radish', 'Beetroot', 'Turnips'],
+    'Other Vegetables': ['Broccoli', 'Cauliflower'],
+    'Fruits': ['Apples', 'Bananas', 'Grapes', 'Mangoes', 'Papayas', 'Oranges', 'Lemons'],
+    'Berries': ['Strawberries', 'Blueberries']
+  };
+
+  useEffect(() => {
+    const loadFarm = async () => {
+      const farms = await supabaseUserStore.getFarms();
+      const userFarm = farms.find(f => f.farmer_id === user.user_id);
+      if (userFarm) {
+        setFarm(userFarm);
+        const farmLoc = userFarm.location as any;
+        setFarmLocation({ lat: farmLoc?.lat || 0, lng: farmLoc?.lng || 0 });
+      }
+    };
+    loadFarm();
+  }, [user.user_id]);
+
+  const handleProfileComplete = () => {
+    setShowProfileForm(false);
+  };
+
+  const handleGetLocation = async () => {
+    try {
+      const location = await getCurrentLocation();
+      setFarmLocation(location);
+      
+      // Update user location in profile
+      await supabaseUserStore.updateProfile(user.user_id, {
+        location: {
+          lat: location.lat,
+          lng: location.lng,
+          address: `${location.lat.toFixed(4)}, ${location.lng.toFixed(4)}`
+        }
+      });
+
+      toast({
+        title: "Location updated successfully",
+        description: `Latitude: ${location.lat.toFixed(4)}, Longitude: ${location.lng.toFixed(4)}`
+      });
+    } catch (error) {
+      toast({
+        title: "Error getting location",
+        description: "Please enable location access and try again",
+        variant: "destructive"
+      });
+    }
+  };
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setNewProduct({ ...newProduct, image: file });
+    }
+  };
+
+  const handleAddProduct = async () => {
+    if (!farmLocation) {
+      toast({
+        title: "Please set farm location first",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    if (!newProduct.name || !newProduct.category || newProduct.quantity <= 0) {
+      toast({
+        title: "Please fill all required fields",
+        description: "Name, category, and quantity are required",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    try {
+      toast({
+        title: "Feature coming soon",
+        description: "Product management will be available once the database schema is fully implemented",
+        className: "bg-blue-50 border-blue-200"
+      });
+      setShowAddProduct(false);
+    } catch (error) {
+      toast({
+        title: "Error adding product",
+        variant: "destructive"
+      });
+    }
+  };
+
+  // Show profile form if not completed
+  if (showProfileForm) {
+    return <FarmerProfileForm user={user} onProfileComplete={handleProfileComplete} />;
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Farm Location Setup */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center space-x-2">
+            <MapPin className="h-5 w-5" />
+            <span>Farm Location</span>
+          </CardTitle>
+          <CardDescription>
+            Set your farm location to help buyers find you and calculate distances
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {farmLocation ? (
+            <div className="space-y-2">
+              <p className="text-sm text-green-600">
+                ✓ Location set: {farmLocation.lat.toFixed(4)}, {farmLocation.lng.toFixed(4)}
+              </p>
+              <Button variant="outline" onClick={handleGetLocation}>
+                Update Location
+              </Button>
+            </div>
+          ) : (
+            <Button onClick={handleGetLocation}>
+              <MapPin className="h-4 w-4 mr-2" />
+              Get Current Location
+            </Button>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Products Management */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center justify-between">
+            <div className="flex items-center space-x-2">
+              <Package className="h-5 w-5" />
+              <span>My Products ({farm?.products.length || 0})</span>
+            </div>
+            <Button onClick={() => setShowAddProduct(true)} disabled={!farmLocation}>
+              <Plus className="h-4 w-4 mr-2" />
+              Add Product
+            </Button>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {farm?.products && farm.products.length ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {farm.products.map((product: any) => (
+                <Card key={product.id} className="border-green-100">
+                  <CardHeader className="pb-3">
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <CardTitle className="text-lg">{product.name}</CardTitle>
+                        <Badge variant="secondary" className="mt-1">
+                          {product.category}
+                        </Badge>
+                      </div>
+                      <div className="text-right">
+                        {product.price > 0 && (
+                          <div className="text-lg font-bold text-green-600">
+                            ₹{product.price}/{product.unit}
+                          </div>
+                        )}
+                        <div className="text-sm text-gray-500">
+                          {product.quantity} {product.unit} available
+                        </div>
+                      </div>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="pt-0 space-y-2">
+                    <p className="text-sm text-gray-600">{product.description}</p>
+                    {product.contact_info && (
+                      <p className="text-sm font-medium">Contact: {product.contact_info}</p>
+                    )}
+                    {product.additional_info && (
+                      <p className="text-sm text-gray-500">{product.additional_info}</p>
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-8 text-gray-500">
+              <Package className="h-12 w-12 mx-auto mb-4 opacity-50" />
+              <p>No products added yet</p>
+              <p className="text-sm">Add your first product to start selling</p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Add Product Form */}
+      {showAddProduct && (
+        <Card className="border-green-200">
+          <CardHeader>
+            <CardTitle>Add New Product</CardTitle>
+            <CardDescription>Fill in the details for your new product</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-sm font-medium">Type</label>
+                <Select 
+                  value={newProduct.type} 
+                  onValueChange={(value: 'vegetable' | 'fruit') => {
+                    setNewProduct({ ...newProduct, type: value, category: '', name: '' });
+                  }}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="vegetable">Vegetable</SelectItem>
+                    <SelectItem value="fruit">Fruit</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              
+              <div>
+                <label className="text-sm font-medium">Category</label>
+                <Select 
+                  value={newProduct.category} 
+                  onValueChange={(value) => setNewProduct({ ...newProduct, category: value, name: '' })}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categories[newProduct.type].map((cat) => (
+                      <SelectItem key={cat} value={cat}>{cat}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div>
+              <label className="text-sm font-medium">Product Name *</label>
+              <Select 
+                value={newProduct.name} 
+                onValueChange={(value) => setNewProduct({ ...newProduct, name: value })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select or type product name" />
+                </SelectTrigger>
+                <SelectContent>
+                  {newProduct.category && productSuggestions[newProduct.category as keyof typeof productSuggestions]?.map((product) => (
+                    <SelectItem key={product} value={product}>{product}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Input
+                className="mt-2"
+                placeholder="Or type custom product name"
+                value={newProduct.name}
+                onChange={(e) => setNewProduct({ ...newProduct, name: e.target.value })}
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-4">
+              <div>
+                <label className="text-sm font-medium">Quantity *</label>
+                <Input
+                  type="number"
+                  min="1"
+                  value={newProduct.quantity || ''}
+                  onChange={(e) => setNewProduct({ ...newProduct, quantity: parseInt(e.target.value) || 0 })}
+                  placeholder="e.g., 50"
+                />
+              </div>
+              
+              <div>
+                <label className="text-sm font-medium">Price (₹)</label>
+                <Input
+                  type="number"
+                  min="0"
+                  value={newProduct.price || ''}
+                  onChange={(e) => setNewProduct({ ...newProduct, price: parseInt(e.target.value) || 0 })}
+                  placeholder="e.g., 30"
+                />
+              </div>
+              
+              <div>
+                <label className="text-sm font-medium">Unit</label>
+                <Select 
+                  value={newProduct.unit} 
+                  onValueChange={(value) => setNewProduct({ ...newProduct, unit: value })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="kg">kg</SelectItem>
+                    <SelectItem value="bunch">bunch</SelectItem>
+                    <SelectItem value="piece">piece</SelectItem>
+                    <SelectItem value="dozen">dozen</SelectItem>
+                    <SelectItem value="box">box</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div>
+              <label className="text-sm font-medium">Description</label>
+              <Textarea
+                value={newProduct.description}
+                onChange={(e) => setNewProduct({ ...newProduct, description: e.target.value })}
+                placeholder="Describe your product quality, freshness, organic certification, etc."
+                rows={3}
+              />
+            </div>
+
+            <div>
+              <label className="text-sm font-medium">Contact Details for Selling</label>
+              <Input
+                value={newProduct.contactInfo}
+                onChange={(e) => setNewProduct({ ...newProduct, contactInfo: e.target.value })}
+                placeholder="Phone number, WhatsApp, or preferred contact method"
+              />
+            </div>
+
+            <div>
+              <label className="text-sm font-medium">Additional Information</label>
+              <Textarea
+                value={newProduct.additionalInfo}
+                onChange={(e) => setNewProduct({ ...newProduct, additionalInfo: e.target.value })}
+                placeholder="Any additional details about the product"
+                rows={2}
+              />
+            </div>
+
+            <div>
+              <label className="text-sm font-medium">Product Image</label>
+              <div className="flex items-center space-x-2">
+                <Input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageUpload}
+                  className="flex-1"
+                />
+                {newProduct.image && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setNewProduct({ ...newProduct, image: null })}
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
+              {newProduct.image && (
+                <p className="text-sm text-green-600 mt-1">
+                  ✓ Image selected: {newProduct.image.name}
+                </p>
+              )}
+            </div>
+
+            <div className="flex space-x-4">
+              <Button onClick={handleAddProduct} className="bg-green-600 hover:bg-green-700">
+                <Plus className="h-4 w-4 mr-2" />
+                Add Product
+              </Button>
+              <Button variant="outline" onClick={() => setShowAddProduct(false)}>
+                Cancel
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+};
+
+export default FarmerDashboard;
